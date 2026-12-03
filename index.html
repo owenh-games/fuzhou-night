@@ -1,0 +1,1357 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>福州 · 闽江雨夜 — 微缩沙盘 1:150</title>
+<style>
+  :root{
+    --ink:#e9e4d9; --dim:#8d8677; --faint:#5d574d;
+    --line:rgba(233,228,217,.15); --line-soft:rgba(233,228,217,.07);
+    --amber:#d9a05b; --cyan:#8ad2d8; --red:#c2503f;
+    --mono:ui-monospace,"Cascadia Mono","SFMono-Regular",Consolas,"Liberation Mono",monospace;
+    --serif:"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC","SimSun",serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:#050507;overflow:hidden;
+    -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+  body{color:var(--ink);font-family:var(--serif)}
+  #gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;background:#050507}
+  #gl.dragging{cursor:grabbing}
+  #film{position:fixed;inset:0;pointer-events:none;z-index:3;
+    background:
+      radial-gradient(120% 90% at 50% 42%,transparent 38%,rgba(0,0,0,.55) 100%),
+      repeating-linear-gradient(0deg,rgba(255,255,255,.024) 0 1px,transparent 1px 3px);
+    opacity:.9}
+  #film::after{content:"";position:absolute;inset:0;opacity:.02;
+    background-image:radial-gradient(rgba(255,255,255,.7) .4px,transparent .5px);
+    background-size:2px 2px}
+  #hud{position:fixed;inset:0;z-index:4;pointer-events:none;
+    transition:opacity .45s ease,filter .45s ease}
+  #hud.hidden{opacity:0;filter:blur(2px)}
+  .panel{position:absolute;pointer-events:auto}
+  .rule{height:1px;background:var(--line);width:100%}
+  .tick{position:absolute;width:9px;height:9px;border:1px solid var(--line)}
+  .tick.tl{left:14px;top:14px;border-right:0;border-bottom:0}
+  .tick.tr{right:14px;top:14px;border-left:0;border-bottom:0}
+  .tick.bl{left:14px;bottom:14px;border-right:0;border-top:0}
+  .tick.br{right:14px;bottom:14px;border-left:0;border-top:0}
+  #sheet{left:30px;top:28px;max-width:min(430px,44vw)}
+  .kicker{font-family:var(--mono);font-size:9.5px;letter-spacing:.34em;color:var(--dim);
+    text-transform:uppercase;display:flex;gap:12px;align-items:center}
+  .kicker b{color:var(--amber);font-weight:500;letter-spacing:.2em}
+  #sheet h1{font-family:var(--serif);font-weight:400;font-size:clamp(24px,3.05vw,41px);
+    line-height:1.08;letter-spacing:.055em;margin:12px 0 0;color:#f2ede3;
+    text-shadow:0 0 34px rgba(217,160,91,.16)}
+  #sheet h1 em{font-style:normal;color:var(--amber);letter-spacing:.02em}
+  #sheet .sub{margin-top:9px;font-family:var(--mono);font-size:10px;letter-spacing:.19em;
+    color:var(--dim);line-height:1.85;text-transform:uppercase}
+  #sheet .sub span{color:var(--ink)}
+  #sheet .meta{margin-top:13px;display:flex;gap:7px;flex-wrap:wrap}
+  .chip{font-family:var(--mono);font-size:9px;letter-spacing:.18em;color:var(--dim);
+    border:1px solid var(--line);padding:4px 8px 3px;text-transform:uppercase;background:rgba(10,10,12,.35)}
+  .chip b{color:var(--ink);font-weight:500}
+  #views{right:30px;top:28px;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+  #views .lab{font-family:var(--mono);font-size:9px;letter-spacing:.3em;color:var(--faint);
+    text-transform:uppercase;margin-bottom:2px}
+  .vbtn{pointer-events:auto;font-family:var(--serif);font-size:13px;letter-spacing:.22em;
+    color:var(--dim);background:rgba(10,10,12,.42);border:1px solid var(--line);
+    padding:7px 14px 6px 16px;cursor:pointer;transition:all .25s ease;min-width:104px;text-align:left}
+  .vbtn:hover{color:var(--ink);border-color:rgba(233,228,217,.4)}
+  .vbtn.on{color:#0b0b0d;background:var(--amber);border-color:var(--amber)}
+  .vbtn i{font-style:normal;font-family:var(--mono);font-size:9px;letter-spacing:.1em;
+    color:var(--faint);margin-right:8px}
+  .vbtn.on i{color:rgba(11,11,13,.6)}
+  #metrics{right:30px;bottom:52px;font-family:var(--mono);font-size:10px;color:var(--dim);
+    letter-spacing:.14em;text-align:right;line-height:2;text-transform:uppercase;
+    background:rgba(10,10,12,.35);border:1px solid var(--line-soft);padding:8px 12px}
+  #metrics b{color:var(--ink);font-weight:500;font-size:12px}
+  #metrics .row{display:flex;gap:14px;justify-content:space-between}
+  #mState{color:var(--amber)}
+  #scale{left:30px;bottom:52px;pointer-events:none}
+  #scaleLab{font-family:var(--mono);font-size:9px;letter-spacing:.26em;color:var(--faint);
+    text-transform:uppercase;margin-bottom:6px}
+  #scaleBars{display:flex;align-items:flex-end;gap:0}
+  #scaleBars div{height:5px;border:1px solid var(--line);border-top:0}
+  #scaleBars div:nth-child(odd){background:rgba(233,228,217,.55)}
+  #hint{left:50%;transform:translateX(-50%);bottom:16px;font-family:var(--mono);
+    font-size:9.5px;letter-spacing:.3em;color:var(--faint);text-transform:uppercase;white-space:nowrap}
+  #veil{position:fixed;inset:0;z-index:10;background:#050507;display:flex;
+    flex-direction:column;align-items:center;justify-content:center;gap:18px;
+    transition:opacity .9s ease}
+  #veil.gone{opacity:0;pointer-events:none}
+  #veil .vk{font-family:var(--mono);font-size:9.5px;letter-spacing:.4em;color:var(--dim);text-transform:uppercase}
+  #veil .vt{font-family:var(--serif);font-size:26px;letter-spacing:.3em;color:var(--ink);text-indent:.3em}
+  #veilBarW{width:min(300px,60vw);height:1px;background:var(--line-soft);position:relative}
+  #veilBar{position:absolute;left:0;top:0;height:1px;background:var(--amber);width:0%;transition:width .3s ease}
+  #veilStep{font-family:var(--mono);font-size:9.5px;letter-spacing:.24em;color:var(--faint);text-transform:uppercase}
+  #err{position:fixed;inset:0;z-index:20;background:#0a0a0c;display:none;
+    align-items:center;justify-content:center;padding:24px}
+  #err.show{display:flex}
+  #err .box{max-width:520px;border:1px solid var(--line);padding:28px 30px;background:rgba(14,14,16,.9)}
+  #err h2{font-family:var(--serif);font-weight:400;letter-spacing:.2em;color:var(--red);margin:0 0 12px;font-size:20px}
+  #errBody{font-family:var(--mono);font-size:11px;line-height:1.9;color:var(--dim);white-space:pre-wrap;word-break:break-all}
+  @media (max-width:640px){
+    #sheet{left:18px;top:18px;max-width:62vw}
+    #views{right:18px;top:18px}
+    .vbtn{min-width:86px;font-size:12px;padding:6px 10px 5px 12px}
+    #metrics{right:18px;bottom:64px;padding:6px 9px}
+    #scale{left:18px;bottom:64px}
+    #hint{letter-spacing:.18em;font-size:8.5px}
+  }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="film"></div>
+
+<div id="hud" class="hidden">
+  <div class="tick tl"></div><div class="tick tr"></div>
+  <div class="tick bl"></div><div class="tick br"></div>
+
+  <div class="panel" id="sheet">
+    <div class="kicker"><b>图版 · 壹</b><span>FUZHOU · MINJIANG RIVER · RAINY NIGHT</span></div>
+    <h1>福州 · <em>闽江雨夜</em></h1>
+    <div class="sub">微缩沙盘 <span>SCALE 1:150</span> · 闽江两岸 · 解放大桥<br>乌塔 — 白塔 — 三坊七巷</div>
+    <div class="meta">
+      <div class="chip">天气 <b>雨夜</b></div>
+      <div class="chip">水系 <b>闽江</b></div>
+      <div class="chip">比例 <b>1:150</b></div>
+      <div class="chip">种子 <b>FIXED</b></div>
+    </div>
+  </div>
+
+  <div class="panel" id="views">
+    <div class="lab">预设视角 / VIEWS</div>
+    <button class="vbtn on" data-v="0"><i>01</i>全景</button>
+    <button class="vbtn" data-v="1"><i>02</i>江桥</button>
+    <button class="vbtn" data-v="2"><i>03</i>乌塔</button>
+    <button class="vbtn" data-v="3"><i>04</i>坊巷</button>
+  </div>
+
+  <div class="panel" id="metrics">
+    <div class="row"><span>FPS</span><b id="mFps">—</b></div>
+    <div class="row"><span>Triangles</span><b id="mTris">—</b></div>
+    <div class="row"><span>Instances</span><b id="mInst">—</b></div>
+    <div class="row"><span>State</span><b id="mState">LOADING</b></div>
+  </div>
+
+  <div class="panel" id="scale">
+    <div id="scaleLab">0 ——— 50 ——— 100 M</div>
+    <div id="scaleBars"><div style="width:37px"></div><div style="width:37px"></div><div style="width:37px"></div><div style="width:37px"></div></div>
+  </div>
+
+  <div class="panel" id="hint">拖动旋转 · 滚轮 / 双指缩放 · 右键平移</div>
+</div>
+
+<div id="veil">
+  <div class="vk">DIORAMA · 1:150</div>
+  <div class="vt">福州 · 闽江雨夜</div>
+  <div id="veilBarW"><div id="veilBar"></div></div>
+  <div id="veilStep">正在铺设地台…</div>
+</div>
+
+<div id="err"><div class="box">
+  <h2>无法启动沙盘</h2>
+  <div id="errBody"></div>
+</div></div>
+
+<script>
+"use strict";
+/* ================= 工具：随机 / 噪声 / 数学 ================= */
+function mulberry32(seed){
+  let a = seed >>> 0;
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function hash2i(x, y){
+  let h = Math.imul(x, 374761393) + Math.imul(y, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, y){
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const xf = x - xi, yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+  const a = hash2i(xi, yi), b = hash2i(xi + 1, yi);
+  const c = hash2i(xi, yi + 1), d = hash2i(xi + 1, yi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+function fbm2(x, y, oct){
+  let s = 0, amp = 0.5, f = 1, norm = 0;
+  for (let i = 0; i < (oct || 4); i++){
+    s += amp * vnoise(x * f, y * f); norm += amp;
+    f *= 2.03; amp *= 0.5;
+  }
+  return s / norm;
+}
+function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+function lerp(a, b, t){ return a + (b - a) * t; }
+function smooth(a, b, x){ const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+
+/* ---- mat4（列主序） ---- */
+function m4identity(){ return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]); }
+function m4mul(a, b){
+  const o = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++){
+    let s = 0;
+    for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
+    o[c * 4 + r] = s;
+  }
+  return o;
+}
+function m4perspective(fovy, aspect, near, far){
+  const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+  const o = new Float32Array(16);
+  o[0] = f / aspect; o[5] = f; o[10] = (far + near) * nf; o[11] = -1; o[14] = 2 * far * near * nf;
+  return o;
+}
+function m4lookAt(eye, center, up){
+  let zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2];
+  let l = Math.hypot(zx, zy, zz); zx /= l; zy /= l; zz /= l;
+  let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
+  l = Math.hypot(xx, xy, xz) || 1; xx /= l; xy /= l; xz /= l;
+  const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+  const o = new Float32Array(16);
+  o[0] = xx; o[1] = yx; o[2] = zx;
+  o[4] = xy; o[5] = yy; o[6] = zy;
+  o[8] = xz; o[9] = yz; o[10] = zz;
+  o[12] = -(xx * eye[0] + xy * eye[1] + xz * eye[2]);
+  o[13] = -(yx * eye[0] + yy * eye[1] + yz * eye[2]);
+  o[14] = -(zx * eye[0] + zy * eye[1] + zz * eye[2]);
+  o[15] = 1;
+  return o;
+}
+
+/* ================= 世界常量 ================= */
+const WORLD = {
+  W: 260, D: 190,          // 沙盘长宽
+  waterY: 0.0,
+  bridgeX: -12,            // 解放大桥位置（跨江，南北向）
+  deckY: 5.2,
+  riverHalf: 21            // 江面半宽（再由曲线偏移）
+};
+function riverCenterZ(x){ return 7 * Math.sin(x * 0.011 + 0.6); }
+function riverDist(x, z){ return Math.abs(z - riverCenterZ(x)); }
+
+/* 地形高度：江北高、南岸缓、河道下切、边缘远山隆起 */
+function terrainH(x, z){
+  const rd = riverDist(x, z);
+  const n = fbm2(x * 0.016 + 7.3, z * 0.016 + 2.9, 4);
+  const n2 = fbm2(x * 0.05 + 1.7, z * 0.05 + 8.4, 3);
+  // 北岸（z<江心）整体抬升
+  const northLift = smooth(0, -55, z - riverCenterZ(x)) * 7.0;
+  // 乌塔小山包（北岸）
+  const wutaHill = 6.5 * Math.exp(-((x - 34) * (x - 34) + (z + 52) * (z + 52)) / (2 * 15 * 15));
+  // 边缘山脊
+  const ex = Math.max(Math.abs(x) - 92, 0) / 38, ez = Math.max(Math.abs(z) - 66, 0) / 30;
+  const rim = Math.pow(Math.max(ex, ez), 2) * (16 + 22 * n);
+  // 鼓山方向（东北）更高
+  const gushan = 15 * Math.exp(-((x - 120) * (x - 120) + (z + 105) * (z + 105)) / (2 * 55 * 55));
+  let h = 1.1 + n * 3.4 + n2 * 0.9 + northLift + wutaHill + rim + gushan;
+  // 河道下切
+  const carve = smooth(WORLD.riverHalf + 7, WORLD.riverHalf - 6, rd);
+  h = lerp(h, -1.6, carve);
+  // 两岸堤岸平台（给楼群站脚）
+  const bank = smooth(WORLD.riverHalf + 34, WORLD.riverHalf + 10, rd) * (1 - carve);
+  h = lerp(h, z < riverCenterZ(x) ? 2.6 + n * 1.2 : 2.0 + n * 0.8, bank * 0.9);
+  return h;
+}
+
+/* ================= WebGL 初始化 ================= */
+const canvas = document.getElementById("gl");
+const errBox = document.getElementById("err");
+const errBody = document.getElementById("errBody");
+function fail(msg){
+  errBody.textContent = msg;
+  errBox.classList.add("show");
+  const v = document.getElementById("veil"); if (v) v.classList.add("gone");
+  const s = document.getElementById("mState"); if (s) s.textContent = "ERROR";
+  throw new Error(msg);
+}
+let gl = null;
+try {
+  gl = canvas.getContext("webgl2", { antialias: true, alpha: false, powerPreference: "high-performance" });
+} catch (e) { /* 下方统一处理 */ }
+if (!gl) fail("当前浏览器无法创建 WebGL2 上下文。\n请使用较新版本的 Chrome / Edge / Safari 打开本页。");
+
+function compileShader(type, src, name){
+  const sh = gl.createShader(type);
+  gl.shaderSource(sh, src); gl.compileShader(sh);
+  if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)){
+    const log = gl.getShaderInfoLog(sh);
+    fail("着色器编译失败 [" + name + "]\n" + log);
+  }
+  return sh;
+}
+function makeProgram(vs, fs, name){
+  const p = gl.createProgram();
+  gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vs, name + ".vs"));
+  gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fs, name + ".fs"));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail("着色器链接失败 [" + name + "]\n" + gl.getProgramInfoLog(p));
+  return p;
+}
+const FOG_GLSL = `
+  uniform vec3 uFogColor; uniform float uFogDensity;
+  vec3 applyFog(vec3 col, float dist){
+    float f = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
+    return mix(col, uFogColor, clamp(f, 0.0, 1.0));
+  }`;
+
+/* ---- 程序 A：实体网格（顶点色 + 简单光照 + 自发光系数） ---- */
+const progMesh = makeProgram(`
+  attribute vec3 aPos; attribute vec3 aNorm; attribute vec3 aColor;
+  uniform mat4 uMVP; uniform mat4 uModel;
+  varying vec3 vColor; varying vec3 vNorm; varying float vDist;
+  void main(){
+    vColor = aColor; vNorm = mat3(uModel) * aNorm;
+    vec4 vp = uMVP * vec4(aPos, 1.0);
+    vDist = -vp.z; gl_Position = vp;
+  }`,
+  "precision highp float;\n" +
+  "varying vec3 vColor; varying vec3 vNorm; varying float vDist;\n" +
+  "uniform float uEmissive;\n" + FOG_GLSL + `
+  void main(){
+    vec3 n = normalize(vNorm);
+    vec3 L = normalize(vec3(-0.35, 0.8, 0.45));
+    float dif = max(dot(n, L), 0.0);
+    vec3 col = vColor * (0.34 + 0.66 * dif) + vColor * uEmissive;
+    gl_FragColor = vec4(applyFog(col, vDist), 1.0);
+  }`, "mesh");
+
+/* ---- 程序 B：实例化楼群（程序化窗户灯光） ---- */
+const progBldg = makeProgram(`
+  attribute vec3 aPos; attribute vec3 aNorm;
+  attribute vec3 iPos; attribute vec3 iScale; attribute float iSeed; attribute float iTint; attribute float iRot;
+  uniform mat4 uVP;
+  varying vec3 vLocal; varying vec3 vNorm; varying vec3 vSize;
+  varying float vSeed; varying float vTint; varying float vDist;
+  void main(){
+    vLocal = aPos; vSize = iScale; vSeed = iSeed; vTint = iTint;
+    float cr = cos(iRot), sr = sin(iRot);
+    vec3 lp = aPos * iScale;
+    lp = vec3(cr * lp.x + sr * lp.z, lp.y, -sr * lp.x + cr * lp.z);
+    vNorm = vec3(cr * aNorm.x + sr * aNorm.z, aNorm.y, -sr * aNorm.x + cr * aNorm.z);
+    vec3 wp = iPos + lp;
+    vec4 vp = uVP * vec4(wp, 1.0);
+    vDist = -vp.z; gl_Position = vp;
+  }`,
+  "precision highp float;\n" +
+  "varying vec3 vLocal; varying vec3 vNorm; varying vec3 vSize;\n" +
+  "varying float vSeed; varying float vTint; varying float vDist;\n" +
+  "uniform float uTime;\n" + FOG_GLSL + `
+  float hashr(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  void main(){
+    vec3 n = normalize(vNorm);
+    vec3 base = mix(vec3(0.056, 0.068, 0.088), vec3(0.098, 0.098, 0.106), vTint);
+    float wAll = vLocal.y * vSize.y + vSize.y * 0.5;
+    float hFrac = clamp(wAll / max(vSize.y, 1.0), 0.0, 1.0);
+    vec3 col = base * (0.4 + 0.6 * max(dot(n, normalize(vec3(-0.35, 0.8, 0.45))), 0.0));
+    col *= 0.8 + 0.2 * hFrac; // 近地面略压暗，体量更沉
+    if (abs(n.y) < 0.5){
+      float u = (abs(n.x) > 0.5 ? vLocal.z : vLocal.x) * (abs(n.x) > 0.5 ? vSize.z : vSize.x);
+      float w = wAll;
+      vec2 cell = vec2(floor(u / 1.6), floor(w / 2.4));
+      vec2 f = vec2(fract(u / 1.6), fract(w / 2.4));
+      float h = hashr(cell + vSeed * 61.7);
+      float lit = step(0.70, h);
+      // 少数窗户随时间缓慢亮灭
+      float blink = 0.82 + 0.18 * sin(uTime * (0.25 + 0.35 * fract(h * 7.0)) + h * 40.0);
+      vec2 win = step(vec2(0.22, 0.24), f) * step(f, vec2(0.78, 0.78));
+      float isWin = win.x * win.y;
+      vec3 warm = vec3(1.0, 0.72, 0.38);
+      vec3 cool = vec3(0.75, 0.86, 1.0);
+      vec3 wc = mix(warm, cool, step(0.86, fract(h * 3.3)));
+      vec3 litCol = wc * (0.6 + 1.6 * pow(fract(h * 5.1), 2.0)) * blink;
+      col = mix(col, vec3(0.028, 0.033, 0.043), isWin * (1.0 - lit));
+      col = mix(col, litCol, isWin * lit);
+    } else if (n.y > 0.5){
+      // 屋面 / 退台露台：按种子微变 + 一点湿反光提亮
+      col = mix(vec3(0.042, 0.047, 0.062), vec3(0.075, 0.075, 0.08), fract(vSeed * 7.7));
+      col += vec3(0.05, 0.06, 0.075) * hFrac;
+    }
+    gl_FragColor = vec4(applyFog(col, vDist), 1.0);
+  }`, "bldg");
+
+/* ---- 程序 C：江水（法线扰动 + 假反射光斑 + 缓流） ---- */
+const progWater = makeProgram(`
+  attribute vec3 aPos;
+  uniform mat4 uVP;
+  varying vec3 vWorld; varying float vDist;
+  void main(){
+    vWorld = aPos;
+    vec4 vp = uVP * vec4(aPos, 1.0);
+    vDist = -vp.z; gl_Position = vp;
+  }`,
+  "precision highp float;\n" +
+  "varying vec3 vWorld; varying float vDist;\n" +
+  "uniform float uTime; uniform vec3 uCamPos; uniform float uBridgeX; uniform float uBridgeX2;\n" + FOG_GLSL + `
+  float hashr(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+  float vnoise(vec2 p){
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hashr(i), hashr(i + vec2(1, 0)), u.x),
+               mix(hashr(i + vec2(0, 1)), hashr(i + vec2(1, 1)), u.x), u.y);
+  }
+  void main(){
+    vec2 p = vWorld.xz;
+    float t = uTime;
+    // 两层流动噪声扰动
+    float n1 = vnoise(p * 0.55 + vec2(t * 0.55, t * 0.13));
+    float n2 = vnoise(p * 1.7 - vec2(t * 0.9, t * 0.3));
+    float n3 = vnoise(p * 4.2 + vec2(0.0, t * 1.7));
+    vec3 deep = vec3(0.012, 0.03, 0.05);
+    vec3 skyRef = vec3(0.05, 0.09, 0.13);
+    vec3 col = mix(deep, skyRef, n1 * 0.65 + n2 * 0.25);
+    // 灯光碎光斑（暖）
+    float sparkle = smoothstep(0.76, 0.97, n3) * (0.5 + 0.5 * n2);
+    col += vec3(1.0, 0.68, 0.34) * sparkle * 0.7;
+    float sparkle2 = smoothstep(0.86, 0.99, vnoise(p * 6.0 - vec2(t * 2.2, 0.0)));
+    col += vec3(0.7, 0.82, 0.95) * sparkle2 * 0.3;
+    // 桥灯带在江面拉出一条暖色反光柱
+    float colDist = abs(vWorld.x - uBridgeX);
+    float streak = exp(-colDist * colDist / 26.0) * (0.35 + 0.4 * n2 + 0.35 * n3);
+    col += vec3(1.0, 0.62, 0.26) * streak * 0.62;
+    // 二桥反光柱（略弱）
+    float colDist2 = abs(vWorld.x - uBridgeX2);
+    float streak2 = exp(-colDist2 * colDist2 / 30.0) * (0.3 + 0.4 * n3 + 0.3 * n2);
+    col += vec3(1.0, 0.60, 0.25) * streak2 * 0.38;
+    // 更细一层的高频碎光
+    float n4 = vnoise(p * 9.5 - vec2(t * 3.1, t * 0.8));
+    col += vec3(1.0, 0.74, 0.42) * smoothstep(0.88, 0.99, n4) * 0.35;
+    // 两岸灯火泛光（离岸越近越亮）
+    float bankGlow = smoothstep(30.0, 8.0, abs(vWorld.z - (7.0 * sin(vWorld.x * 0.011 + 0.6))));
+    col += vec3(0.9, 0.6, 0.3) * bankGlow * 0.06 * (0.6 + 0.4 * n1);
+    // 视角掠射提亮
+    vec3 V = normalize(uCamPos - vWorld);
+    float fres = pow(1.0 - max(V.y, 0.0), 2.0);
+    col += skyRef * fres * 0.6;
+    gl_FragColor = vec4(applyFog(col, vDist), 1.0);
+  }`, "water");
+
+/* ---- 程序 D：雨丝（线段，顶点端在着色器内循环下落） ---- */
+const progRain = makeProgram(`
+  attribute vec3 aBase; attribute float aT; attribute float aPhase;
+  uniform mat4 uVP; uniform float uTime;
+  varying float vA;
+  void main(){
+    float H = 55.0;
+    float fall = mod(aPhase * H + uTime * 34.0, H);
+    vec3 p = aBase;
+    p.y = H - fall;
+    p.x += fall * 0.16;
+    p += vec3(0.16, -1.0, 0.0) * aT * 1.15;
+    vA = (1.0 - aT) * 0.5 + 0.08;
+    gl_Position = uVP * vec4(p, 1.0);
+  }`, `
+  precision highp float;
+  varying float vA;
+  void main(){ gl_FragColor = vec4(0.62, 0.74, 0.85, vA); }`, "rain");
+
+/* ---- 程序 E：光点（桥面车流 / 灯点，圆形软点） ---- */
+const progPts = makeProgram(`
+  attribute vec3 aPos; attribute vec3 aColor; attribute float aSize;
+  uniform mat4 uVP; uniform float uPointScale;
+  varying vec3 vColor;
+  void main(){
+    vColor = aColor;
+    vec4 vp = uVP * vec4(aPos, 1.0);
+    gl_Position = vp;
+    gl_PointSize = clamp(aSize * uPointScale / max(vp.w, 0.1), 1.0, 220.0);
+  }`, `
+  precision highp float;
+  varying vec3 vColor;
+  void main(){
+    vec2 d = gl_PointCoord - 0.5;
+    float a = pow(smoothstep(0.5, 0.0, length(d)), 1.6);
+    gl_FragColor = vec4(vColor, a);
+  }`, "pts");
+
+/* ================= 几何构建器（合并几何，平坦着色） ================= */
+function MeshBuilder(){
+  return {
+    pos: [], nor: [], col: [],
+    tri(ax, ay, az, bx, by, bz, cx, cy, cz, c){
+      const ux = bx - ax, uy = by - ay, uz = bz - az;
+      const vx = cx - ax, vy = cy - ay, vz = cz - az;
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      this.pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+      for (let i = 0; i < 3; i++) this.nor.push(nx, ny, nz);
+      for (let i = 0; i < 3; i++) this.col.push(c[0], c[1], c[2]);
+    },
+    quad(ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, c){
+      this.tri(ax, ay, az, bx, by, bz, cx, cy, cz, c);
+      this.tri(ax, ay, az, cx, cy, cz, dx, dy, dz, c);
+    },
+    // 轴对齐盒：中心 + 尺寸 + 可选绕Y旋转
+    box(cx, cy, cz, sx, sy, sz, c, ry){
+      const hx = sx / 2, hy = sy / 2, hz = sz / 2;
+      const cs = Math.cos(ry || 0), sn = Math.sin(ry || 0);
+      const P = (x, y, z) => [cx + x * cs + z * sn, cy + y, cz - x * sn + z * cs];
+      const c000 = P(-hx, -hy, -hz), c100 = P(hx, -hy, -hz), c110 = P(hx, -hy, hz), c010 = P(-hx, -hy, hz);
+      const c001 = P(-hx, hy, -hz), c101 = P(hx, hy, -hz), c111 = P(hx, hy, hz), c011 = P(-hx, hy, hz);
+      const Q = (a, b, d, e) => this.quad(a[0], a[1], a[2], b[0], b[1], b[2], d[0], d[1], d[2], e[0], e[1], e[2], c);
+      Q(c010, c110, c111, c011); // +z
+      Q(c100, c000, c001, c101); // -z
+      Q(c100, c110, c111, c101); // +x
+      Q(c000, c010, c011, c001); // -x
+      Q(c001, c101, c111, c011); // top
+      Q(c000, c100, c110, c010); // bottom
+    },
+    // 三角棱柱屋顶：沿 x 向，底面 y=0
+    prism(cx, cy, cz, sx, sy, sz, c, ry){
+      const hx = sx / 2, hz = sz / 2;
+      const cs = Math.cos(ry || 0), sn = Math.sin(ry || 0);
+      const P = (x, y, z) => [cx + x * cs + z * sn, cy + y, cz - x * sn + z * cs];
+      const a = P(-hx, 0, -hz), b = P(hx, 0, -hz), d = P(hx, 0, hz), e = P(-hx, 0, hz);
+      const t1 = P(-hx, sy, 0), t2 = P(hx, sy, 0);
+      this.tri(a[0], a[1], a[2], b[0], b[1], b[2], t2[0], t2[1], t2[2], c);
+      this.tri(a[0], a[1], a[2], t2[0], t2[1], t2[2], t1[0], t1[1], t1[2], c);
+      this.tri(e[0], e[1], e[2], t1[0], t1[1], t1[2], t2[0], t2[1], t2[2], c);
+      this.tri(e[0], e[1], e[2], t2[0], t2[1], t2[2], d[0], d[1], d[2], c);
+      this.tri(a[0], a[1], a[2], t1[0], t1[1], t1[2], e[0], e[1], e[2], c);
+      this.tri(b[0], b[1], b[2], d[0], d[1], d[2], t2[0], t2[1], t2[2], c);
+    }
+  };
+}
+let totalTris = 0;
+function buildVAO(builder){
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const mk = (name, arr, size) => {
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(progMesh, name);
+    if (loc >= 0){ gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); }
+  };
+  mk("aPos", builder.pos, 3); mk("aNorm", builder.nor, 3); mk("aColor", builder.col, 3);
+  gl.bindVertexArray(null);
+  const tris = builder.pos.length / 9;
+  totalTris += tris;
+  return { vao, count: builder.pos.length / 3, tris };
+}
+
+/* ================= 场景生成 ================= */
+const rng = mulberry32(20261203);
+const veilBar = document.getElementById("veilBar");
+const veilStep = document.getElementById("veilStep");
+function setProgress(p, txt){ veilBar.style.width = (p * 100).toFixed(0) + "%"; if (txt) veilStep.textContent = txt; }
+
+/* ---- 地形 ---- */
+function buildTerrain(){
+  const segX = 196, segZ = 144;
+  const pos = [], nor = [], col = [], idx = [];
+  for (let j = 0; j <= segZ; j++) for (let i = 0; i <= segX; i++){
+    const x = -WORLD.W / 2 + WORLD.W * i / segX;
+    const z = -WORLD.D / 2 + WORLD.D * j / segZ;
+    const h = terrainH(x, z);
+    pos.push(x, h, z); nor.push(0, 1, 0);
+    const rd = riverDist(x, z);
+    let c;
+    if (h < 0.4) c = [0.05, 0.07, 0.08];
+    else {
+      const g = fbm2(x * 0.08, z * 0.08, 3);
+      c = [0.075 + g * 0.05, 0.105 + g * 0.05, 0.10 + g * 0.04];
+      if (rd < WORLD.riverHalf + 9) c = [0.11, 0.115, 0.10];           // 堤岸
+      if (h > 9) c = [0.045 + g * 0.03, 0.065 + g * 0.03, 0.085 + g * 0.03]; // 山体偏蓝
+    }
+    col.push(c[0], c[1], c[2]);
+  }
+  for (let j = 0; j < segZ; j++) for (let i = 0; i < segX; i++){
+    const a = j * (segX + 1) + i, b = a + 1, d = a + segX + 1, e = d + 1;
+    idx.push(a, d, b, b, d, e);
+  }
+  // 由索引网格转平坦着色非索引网格
+  const mb = MeshBuilder();
+  for (let k = 0; k < idx.length; k += 3){
+    const [i0, i1, i2] = [idx[k], idx[k + 1], idx[k + 2]];
+    const c = [col[i0 * 3], col[i0 * 3 + 1], col[i0 * 3 + 2]];
+    mb.tri(pos[i0 * 3], pos[i0 * 3 + 1], pos[i0 * 3 + 2],
+           pos[i1 * 3], pos[i1 * 3 + 1], pos[i1 * 3 + 2],
+           pos[i2 * 3], pos[i2 * 3 + 1], pos[i2 * 3 + 2], c);
+  }
+  return buildVAO(mb);
+}
+
+/* ---- 远山轮廓环 ---- */
+function buildMountains(){
+  const mb = MeshBuilder();
+  const N = 150;
+  for (let i = 0; i < N; i++){
+    const a0 = i / N * Math.PI * 2, a1 = (i + 1) / N * Math.PI * 2;
+    const r0 = 175 + fbm2(Math.cos(a0) * 2 + 9, Math.sin(a0) * 2, 3) * 55;
+    const r1 = 175 + fbm2(Math.cos(a1) * 2 + 9, Math.sin(a1) * 2, 3) * 55;
+    const x0 = Math.cos(a0) * r0, z0 = Math.sin(a0) * r0;
+    const x1 = Math.cos(a1) * r1, z1 = Math.sin(a1) * r1;
+    let h0 = 17 + fbm2(a0 * 6.1, 3.3, 4) * 30;
+    let h1 = 17 + fbm2(a1 * 6.1, 3.3, 4) * 30;
+    // 鼓山方向（东北：x 正、z 负）更高
+    const boost = (ang) => 20 * Math.exp(-Math.pow((ang - (-0.7)) / 0.7, 2));
+    h0 += boost(a0); h1 += boost(a1);
+    const c = [0.028, 0.042, 0.062];
+    mb.tri(x0, -3, z0, x1, -3, z1, x1, h1, z1, c);
+    mb.tri(x0, -3, z0, x1, h1, z1, x0, h0, z0, c);
+  }
+  // 第二圈更远更高的山影（纵深）
+  const N2 = 110;
+  for (let i = 0; i < N2; i++){
+    const a0 = i / N2 * Math.PI * 2, a1 = (i + 1) / N2 * Math.PI * 2;
+    const r0 = 265 + fbm2(Math.cos(a0) * 1.6 + 4, Math.sin(a0) * 1.6, 3) * 60;
+    const r1 = 265 + fbm2(Math.cos(a1) * 1.6 + 4, Math.sin(a1) * 1.6, 3) * 60;
+    const x0 = Math.cos(a0) * r0, z0 = Math.sin(a0) * r0;
+    const x1 = Math.cos(a1) * r1, z1 = Math.sin(a1) * r1;
+    const h0 = 30 + fbm2(a0 * 5.2, 8.8, 4) * 42;
+    const h1 = 30 + fbm2(a1 * 5.2, 8.8, 4) * 42;
+    const c2 = [0.020, 0.032, 0.050];
+    mb.tri(x0, -3, z0, x1, -3, z1, x1, h1, z1, c2);
+    mb.tri(x0, -3, z0, x1, h1, z1, x0, h0, z0, c2);
+  }
+  return buildVAO(mb);
+}
+
+/* ---- 江面（沿江心曲线的带状网格） ---- */
+let waterVAO = null;
+function buildWater(){
+  const steps = 180, halfW = WORLD.riverHalf + 10;
+  const pos = [], idx = [];
+  for (let i = 0; i <= steps; i++){
+    const x = -WORLD.W / 2 - 10 + (WORLD.W + 20) * i / steps;
+    const cz = riverCenterZ(x);
+    pos.push(x, WORLD.waterY, cz - halfW, x, WORLD.waterY, cz + halfW);
+    if (i < steps){ const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const pb = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, pb);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(progWater, "aPos");
+  gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
+  const ib = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(idx), gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  totalTris += idx.length / 3;
+  waterVAO = { vao, count: idx.length };
+}
+
+/* ---- 楼群（实例化） ---- */
+let bldgDraw = null, bldgCount = 0;
+const glowPtsData = []; // x,y,z, r,g,b, size —— 光晕点收集（航标 / 桥灯 / 街灯 / 塔顶）
+function buildBuildings(){
+  const inst = []; // iPos3 iScale3 iSeed iTint iRot
+  function zoneOK(x, z){
+    if (Math.abs(x) > 124 || Math.abs(z) > 90) return false;
+    const rd = riverDist(x, z);
+    if (rd < WORLD.riverHalf + 5) return false;                        // 江里不长楼
+    if (Math.abs(x - WORLD.bridgeX) < 6.5 && rd < WORLD.riverHalf + 16) return false; // 一桥桥廊
+    if (Math.abs(x - 58) < 5.5 && rd < WORLD.riverHalf + 15) return false;            // 二桥桥廊
+    if ((x - 34) * (x - 34) + (z + 52) * (z + 52) < 22 * 22) return false;            // 乌塔山
+    if (x > -66 && x < -24 && z > -38 && z < -10) return false;                        // 三坊七巷
+    if ((x - 52) * (x - 52) + (z - 44) * (z - 44) < 14 * 14) return false;             // 白塔
+    return true;
+  }
+  const cell = 6.6;
+  // A 层：主网格（中高层，v3 减量拉间距，留出街巷空隙）
+  for (let gx = -18; gx <= 18; gx++) for (let gz = -13; gz <= 13; gz++){
+    const x = gx * cell + (rng() - 0.5) * 2.6;
+    const z = gz * cell + (rng() - 0.5) * 2.6;
+    if (!zoneOK(x, z)) continue;
+    const ground = terrainH(x, z);
+    if (ground < 0.35 || ground > 13) continue;                      // 只站在堤岸平台上
+    const north = z < riverCenterZ(x);
+    const centerBoost = Math.exp(-(x * x) / (2 * 62 * 62));
+    const n = fbm2(x * 0.03 + 4, z * 0.03 + 9, 3);
+    let hgt = (5 + n * 16 + centerBoost * 15) * (north ? 1.18 : 0.82);
+    if (rng() < 0.06) hgt *= 1.55;                                   // 少数地标高楼
+    hgt = clamp(hgt, 4, 48);
+    const w = 4.2 + rng() * 3.0, d = 4.2 + rng() * 3.0;
+    if (rng() < 0.06) continue;                                      // 留些空地 / 街巷
+    inst.push(x, ground - 0.4 + hgt / 2, z, w, hgt, d, rng(), rng(), (rng() - 0.5) * 0.1);
+    if (hgt > 33) glowPtsData.push(x, ground - 0.4 + hgt * 1.06 + 0.5, z, 0.55, 0.08, 0.05, 2.2); // 楼顶红色航标
+  }
+  // B 层：错位网格低层填充（v3 大幅稀疏，只补少量肌理）
+  for (let gx = -18; gx <= 18; gx++) for (let gz = -13; gz <= 13; gz++){
+    const x = gx * cell + cell / 2 + (rng() - 0.5) * 2.2;
+    const z = gz * cell + cell / 2 + (rng() - 0.5) * 2.2;
+    if (!zoneOK(x, z)) continue;
+    const ground = terrainH(x, z);
+    if (ground < 0.35 || ground > 13) continue;
+    const hgt = 3.4 + rng() * 4.6;
+    const w = 3.2 + rng() * 2.4, d = 3.2 + rng() * 2.4;
+    if (rng() < 0.60) continue;
+    inst.push(x, ground - 0.4 + hgt / 2, z, w, hgt, d, rng(), rng(), (rng() - 0.5) * 0.14);
+  }
+  bldgCount = inst.length / 9;
+  // 错层体量：主体 + 退台 + 屋顶小屋，单实例 36 三角形
+  const verts = [], idxs = [];
+  function pushTier(cx, cy, cz, sx, sy, sz){
+    const x0 = cx - sx / 2, x1 = cx + sx / 2, y0 = cy - sy / 2, y1 = cy + sy / 2, z0 = cz - sz / 2, z1 = cz + sz / 2;
+    const faces = [
+      [x0,y0,z1, x1,y0,z1, x1,y1,z1, x0,y1,z1, 0,0,1],
+      [x1,y0,z0, x0,y0,z0, x0,y1,z0, x1,y1,z0, 0,0,-1],
+      [x1,y0,z1, x1,y0,z0, x1,y1,z0, x1,y1,z1, 1,0,0],
+      [x0,y0,z0, x0,y0,z1, x0,y1,z1, x0,y1,z0, -1,0,0],
+      [x0,y1,z1, x1,y1,z1, x1,y1,z0, x0,y1,z0, 0,1,0],
+      [x0,y0,z0, x1,y0,z0, x1,y0,z1, x0,y0,z1, 0,-1,0]
+    ];
+    for (const f of faces){
+      const base = verts.length / 6;
+      for (let v = 0; v < 4; v++) verts.push(f[v * 3], f[v * 3 + 1], f[v * 3 + 2], f[12], f[13], f[14]);
+      idxs.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+  pushTier(0, -0.14, 0, 1, 0.72, 1);       // 主体
+  pushTier(0, 0.36, 0, 0.66, 0.28, 0.66);  // 退台
+  pushTier(0, 0.53, 0, 0.34, 0.06, 0.34);  // 屋顶小屋
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const gb = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, gb);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+  const lp = gl.getAttribLocation(progBldg, "aPos"), ln = gl.getAttribLocation(progBldg, "aNorm");
+  gl.enableVertexAttribArray(lp); gl.vertexAttribPointer(lp, 3, gl.FLOAT, false, 24, 0);
+  gl.enableVertexAttribArray(ln); gl.vertexAttribPointer(ln, 3, gl.FLOAT, false, 24, 12);
+  const ib = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idxs), gl.STATIC_DRAW);
+  const instBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(inst), gl.STATIC_DRAW);
+  const spec = [["iPos", 3, 0], ["iScale", 3, 12], ["iSeed", 1, 24], ["iTint", 1, 28], ["iRot", 1, 32]];
+  for (const [name, size, off] of spec){
+    const loc = gl.getAttribLocation(progBldg, name);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 36, off);
+    gl.vertexAttribDivisor(loc, 1);
+  }
+  gl.bindVertexArray(null);
+  totalTris += bldgCount * 36;
+  bldgDraw = { vao, indexCount: idxs.length };
+}
+
+/* ---- 地标：双塔 + 三坊七巷 + 大桥 ---- */
+function pagoda(mb, fb, x, z, dark, S){
+  const gy = terrainH(x, z);
+  // v4：沙盘式夸张比例（S 倍）+ 泛光照明——塔身基色提亮（乌塔暖灰 / 白塔冷白），
+  // 檐口加宽加厚让七层分层在全景距离可读，每层檐下加一条自发光光边 + 檐角光点
+  const body = dark ? [0.20, 0.165, 0.12] : [0.68, 0.70, 0.75];
+  const trim = dark ? [0.33, 0.27, 0.19] : [0.82, 0.84, 0.89];
+  const roof = dark ? [0.05, 0.045, 0.04] : [0.32, 0.32, 0.33];
+  const edge = dark ? [1.0, 0.60, 0.22] : [0.74, 0.85, 1.0];
+  const ptC = dark ? [0.36, 0.20, 0.05] : [0.32, 0.38, 0.46];
+  mb.box(x, gy + 0.55 * S, z, 9.8 * S, 1.1 * S, 9.8 * S, dark ? [0.14, 0.115, 0.09] : [0.48, 0.49, 0.53]); // 基座
+  // 基座四角泛光光点（自下而上打光的意象）
+  for (const sx of [-1, 1]) for (const sz of [-1, 1])
+    glowPtsData.push(x + sx * 5.6 * S, gy + 1.3 * S, z + sz * 5.6 * S, ptC[0], ptC[1], ptC[2], 2.8);
+  let w = 5.8 * S, y = gy + 1.1 * S;
+  for (let lv = 0; lv < 7; lv++){
+    const lh = (2.5 - lv * 0.13) * S;
+    mb.box(x, y + lh / 2, z, w, lh, w, body);
+    mb.box(x, y + lh + 0.12 * S, z, w + 0.8 * S, 0.26 * S, w + 0.8 * S, trim);   // 腰檐压边（加厚）
+    fb.box(x, y + lh + 0.30 * S, z, w + 1.5 * S, 0.13 * S, w + 1.5 * S, edge);   // 檐下光边（自发光）
+    mb.box(x, y + lh + 0.52 * S, z, w + 1.9 * S, 0.46 * S, w + 1.9 * S, roof);    // 檐口（加宽加厚）
+    const e = (w + 1.9 * S) / 2;                                      // 檐角翘起 + 角部光点
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]){
+      mb.box(x + sx * e, y + lh + 0.88 * S, z + sz * e, 0.5 * S, 0.3 * S, 0.5 * S, roof);
+      glowPtsData.push(x + sx * e, y + lh + 0.62 * S, z + sz * e, ptC[0], ptC[1], ptC[2], 1.7);
+    }
+    y += lh + 0.8 * S; w *= 0.885;
+  }
+  mb.box(x, y + 1.0 * S, z, 0.7 * S, 2.0 * S, 0.7 * S, roof);
+  mb.box(x, y + 2.25 * S, z, 0.22 * S, 0.6 * S, 0.22 * S, trim);
+  return y + 2.55 * S;
+}
+function buildLandmarks(){
+  const mb = MeshBuilder();
+  const fb = MeshBuilder(); // 坊巷暖光（门窗光 / 地面光毯，单独以自发光绘制）
+  const topWu = pagoda(mb, fb, 34, -52, true, 1.5);    // 乌塔（北岸山坡，黑，v4 ×1.5 + 暖泛光）
+  glowPtsData.push(34, topWu + 0.3, -52, 0.55, 0.33, 0.10, 3.8);
+  const topBai = pagoda(mb, fb, 52, 44, false, 1.4);   // 白塔（南岸，白，v4 ×1.4 + 冷白泛光）
+  glowPtsData.push(52, topBai + 0.3, 44, 0.42, 0.50, 0.62, 3.6);
+  // 三坊七巷：低矮坡屋顶片区（v4 整体 ×1.3 + 片区略扩拉间距 + 亮色瓦脊 + 加大门窗光，单栋可分辨）
+  const wall = [0.80, 0.77, 0.71], wall2 = [0.68, 0.65, 0.60];
+  const roofC = [0.23, 0.21, 0.20], roofC2 = [0.29, 0.26, 0.22];
+  const ridgeC = [0.50, 0.45, 0.38];
+  const doorC = [1.0, 0.58, 0.20], winC = [1.0, 0.66, 0.27];
+  const HS = 1.3;
+  for (let i = 0; i < 215; i++){
+    const x = -68 + rng() * 46, z = -38 + rng() * 28;
+    if (riverDist(x, z) < WORLD.riverHalf + 4) continue;
+    const gy = terrainH(x, z);
+    const w = (3.2 + rng() * 2.6) * HS, d = (2.8 + rng() * 2.2) * HS, h = (1.7 + rng() * 1.1) * HS;
+    const ry = (Math.floor(rng() * 4) * Math.PI / 2) + (rng() - 0.5) * 0.12;
+    const rc = rng() < 0.6 ? roofC : roofC2;
+    mb.box(x, gy + h / 2 - 0.2, z, w, h, d, rng() < 0.5 ? wall : wall2, ry);
+    const rh = (0.9 + rng() * 0.5) * HS;
+    mb.prism(x, gy + h - 0.2, z, w + 0.65, rh, d + 0.65, rc, ry);
+    mb.box(x, gy + h - 0.2 + rh + 0.06, z, w + 0.7, 0.22, 0.42, ridgeC, ry); // 亮色屋脊线
+    if (rng() < 0.3) mb.box(x, gy + h + 0.5, z, 0.55, 1.3, 0.55, wall2, ry); // 烟囱
+    // 门窗暖光：贴在临街一面（局部 +z 面），v4 加大尺寸，与高楼窗光拉开冷暖与成片感
+    const cs = Math.cos(ry), sn = Math.sin(ry);
+    const fz = d / 2 + 0.06;
+    fb.box(x + fz * sn, gy + 0.62, z + fz * cs, 1.25, 1.65, 0.5, doorC, ry); // 门洞光
+    if (rng() < 0.8){
+      const lx = w * 0.30;
+      fb.box(x + lx * cs + fz * sn, gy + h * 0.52, z - lx * sn + fz * cs, 0.95, 1.1, 0.5, winC, ry); // 窗光
+    }
+    // 檐下灯笼光点（屋檐两角）
+    for (const sx of [-1, 1]){
+      const lx = sx * w * 0.42, lz = d / 2 + 0.35;
+      glowPtsData.push(x + lx * cs + lz * sn, gy + h + rh * 0.45, z - lx * sn + lz * cs, 0.42, 0.21, 0.05, 2.3);
+    }
+  }
+  // 坊巷街巷：暖色路灯光点列 + 地面光毯，让整个片区成一团明确的暖光
+  for (let x = -66; x <= -24; x += 4.6){
+    const gy = terrainH(x, -24);
+    glowPtsData.push(x, gy + 1.8, -24, 0.36, 0.19, 0.05, 2.6);
+    fb.box(x, gy + 0.05, -24, 3.8, 0.06, 2.6, [0.22, 0.11, 0.03]);
+  }
+  for (let z = -36; z <= -12; z += 4.6){
+    const gy = terrainH(-45, z);
+    glowPtsData.push(-45, gy + 1.8, z, 0.36, 0.19, 0.05, 2.6);
+    fb.box(-45, gy + 0.05, z, 2.6, 0.06, 3.8, [0.22, 0.11, 0.03]);
+  }
+  return { main: buildVAO(mb), fx: buildVAO(fb) };
+}
+/* 大桥结构与灯带分开：灯带用自发光绘制 */
+function buildBridge(){
+  const mb = MeshBuilder(), lb = MeshBuilder();
+  const bx = WORLD.bridgeX, dy = WORLD.deckY;
+  const cz = riverCenterZ(bx);
+  const z0 = cz - WORLD.riverHalf - 13, z1 = cz + WORLD.riverHalf + 13;
+  const steel = [0.10, 0.11, 0.12], dark = [0.05, 0.055, 0.06];
+  const lamp = [1.0, 0.66, 0.28];
+  // 桥面
+  mb.box(bx, dy, (z0 + z1) / 2, 7.6, 0.8, z1 - z0, steel);
+  mb.box(bx, dy - 1.5, (z0 + z1) / 2, 5.4, 2.2, z1 - z0, dark);
+  // 双桥塔（加一道横梁）
+  for (const pz of [cz - 13, cz + 13]){
+    mb.box(bx - 3.1, dy + 6.5, pz, 1.1, 13.8, 1.4, steel);
+    mb.box(bx + 3.1, dy + 6.5, pz, 1.1, 13.8, 1.4, steel);
+    mb.box(bx, dy + 12.6, pz, 7.6, 1.0, 1.4, steel);
+    mb.box(bx, dy + 6.2, pz, 7.6, 0.7, 1.2, steel);
+  }
+  // 主缆：抛物线小段 + 吊索
+  const cableY = (z) => {
+    const t = (z - (z0 + 4)) / ((z1 - 4) - (z0 + 4));
+    const sag = Math.pow(Math.abs(t - 0.5) * 2, 2);
+    return dy + 1.6 + sag * 10.6;
+  };
+  for (const sx of [-3.1, 3.1]){
+    let prev = null;
+    for (let i = 0; i <= 40; i++){
+      const t = i / 40, z = lerp(z0 + 4, z1 - 4, t);
+      const y = cableY(z);
+      if (prev) mb.box(bx + sx, (y + prev[1]) / 2, (z + prev[0]) / 2, 0.3, 0.3, Math.abs(z - prev[0]) + 0.35, steel);
+      prev = [z, y];
+    }
+    for (let z = z0 + 8; z < z1 - 6; z += 4.2){
+      const cy = cableY(z);
+      if (cy - (dy + 0.4) > 1.2) mb.box(bx + sx, (cy + dy + 0.4) / 2, z, 0.14, cy - dy - 0.4, 0.14, steel);
+    }
+  }
+  // 灯带：桥面两侧暖黄光点列 + 桥塔轮廓灯（密化，并收集光晕点）
+  let li = 0;
+  for (let z = z0 + 1; z < z1; z += 1.9, li++){
+    lb.box(bx - 3.85, dy + 0.75, z, 0.32, 0.32, 0.32, lamp);
+    lb.box(bx + 3.85, dy + 0.75, z, 0.32, 0.32, 0.32, lamp);
+    if (li % 2 === 0){
+      glowPtsData.push(bx - 3.85, dy + 0.8, z, 0.36, 0.20, 0.06, 3.4);
+      glowPtsData.push(bx + 3.85, dy + 0.8, z, 0.36, 0.20, 0.06, 3.4);
+    }
+  }
+  for (const pz of [cz - 13, cz + 13]) for (let y = dy + 1; y < dy + 13; y += 2.2){
+    lb.box(bx - 3.1, y, pz + 0.75, 0.3, 0.3, 0.3, lamp);
+    lb.box(bx + 3.1, y, pz + 0.75, 0.3, 0.3, 0.3, lamp);
+  }
+  // 二桥（下游梁桥，尤溪洲意象）：桥面 + 桥墩 + 灯带，给江面第二条反光柱
+  const b2x = 58, d2y = 4.6, c2z = riverCenterZ(b2x);
+  const w0 = c2z - WORLD.riverHalf - 12, w1 = c2z + WORLD.riverHalf + 12;
+  mb.box(b2x, d2y, (w0 + w1) / 2, 8.4, 0.7, w1 - w0, steel);
+  for (let z = w0 + 6; z < w1 - 4; z += 11)
+    mb.box(b2x, d2y - 2.6, z, 6.4, 4.6, 1.6, dark);
+  li = 0;
+  for (let z = w0 + 1; z < w1; z += 2.2, li++){
+    lb.box(b2x - 4.3, d2y + 0.7, z, 0.3, 0.3, 0.3, lamp);
+    lb.box(b2x + 4.3, d2y + 0.7, z, 0.3, 0.3, 0.3, lamp);
+    if (li % 2 === 0) glowPtsData.push(b2x - 4.3, d2y + 0.75, z, 0.30, 0.17, 0.05, 3.0);
+  }
+  return { structure: buildVAO(mb), lights: buildVAO(lb) };
+}
+
+/* ---- 雨丝 ---- */
+let rainDraw = null;
+function buildRain(){
+  const N = 1600;
+  const data = new Float32Array(N * 2 * 5);
+  let k = 0;
+  const rr = mulberry32(777);
+  for (let i = 0; i < N; i++){
+    const x = (rr() - 0.5) * 300, z = (rr() - 0.5) * 230, ph = rr();
+    data[k++] = x; data[k++] = 0; data[k++] = z; data[k++] = 0; data[k++] = ph;
+    data[k++] = x; data[k++] = 0; data[k++] = z; data[k++] = 1; data[k++] = ph;
+  }
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  const spec = [["aBase", 3, 0], ["aT", 1, 12], ["aPhase", 1, 16]];
+  for (const [name, size, off] of spec){
+    const loc = gl.getAttribLocation(progRain, name);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 20, off);
+  }
+  gl.bindVertexArray(null);
+  rainDraw = { vao, count: N * 2 };
+}
+
+/* ---- 桥面车流光点（每帧更新） ---- */
+let carPts = null;
+const CAR_N = 46;
+function buildCars(){
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(CAR_N * 7), gl.DYNAMIC_DRAW);
+  const spec = [["aPos", 3, 0], ["aColor", 3, 12], ["aSize", 1, 24]];
+  for (const [name, size, off] of spec){
+    const loc = gl.getAttribLocation(progPts, name);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 28, off);
+  }
+  gl.bindVertexArray(null);
+  const cars = [];
+  const rr = mulberry32(4242);
+  for (let i = 0; i < CAR_N; i++){
+    cars.push({ off: rr(), dir: i % 2 ? 1 : -1, speed: 0.014 + rr() * 0.02, lane: (i % 2 ? 1.7 : -1.7) });
+  }
+  carPts = { vao, buf, cars, data: new Float32Array(CAR_N * 7) };
+}
+function updateCars(t){
+  const bx = WORLD.bridgeX, dy = WORLD.deckY + 0.75;
+  const cz = riverCenterZ(bx);
+  const z0 = cz - WORLD.riverHalf - 12, z1 = cz + WORLD.riverHalf + 12;
+  const d = carPts.data;
+  carPts.cars.forEach((c, i) => {
+    const s = ((c.off + t * c.speed * c.dir) % 1 + 1) % 1;
+    const z = lerp(z0, z1, c.dir > 0 ? s : 1 - s);
+    const o = i * 7;
+    d[o] = bx + c.lane; d[o + 1] = dy; d[o + 2] = z;
+    if (c.dir > 0){ d[o + 3] = 1.0; d[o + 4] = 0.85; d[o + 5] = 0.6; }
+    else { d[o + 3] = 1.0; d[o + 4] = 0.25; d[o + 5] = 0.18; }
+    d[o + 6] = 0.62;
+  });
+  gl.bindBuffer(gl.ARRAY_BUFFER, carPts.buf);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, d);
+}
+
+/* ---- 光晕点（桥灯 / 堤岸街灯 / 楼顶航标 / 塔顶，加色软点） ---- */
+let glowDraw = null;
+function buildGlow(){
+  for (let x = -124; x <= 124; x += 5.5){
+    for (const side of [-1, 1]){
+      const z = riverCenterZ(x) + side * (WORLD.riverHalf + 3.4);
+      const y = terrainH(x, z);
+      if (y < 0.6) continue;
+      glowPtsData.push(x, y + 1.5, z, 0.30, 0.17, 0.05, 2.7);
+    }
+  }
+  const n = glowPtsData.length / 7;
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(glowPtsData), gl.STATIC_DRAW);
+  const spec = [["aPos", 3, 0], ["aColor", 3, 12], ["aSize", 1, 24]];
+  for (const [name, size, off] of spec){
+    const loc = gl.getAttribLocation(progPts, name);
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 28, off);
+  }
+  gl.bindVertexArray(null);
+  glowDraw = { vao, count: n };
+}
+
+/* ================= 相机与交互 ================= */
+const cam = { tx: -4, ty: 3, tz: -4, az: 0.72, el: 0.30, r: 148 };
+let camTween = null;
+function flyTo(v){
+  camTween = {
+    t: 0,
+    from: { ...cam },
+    to: { tx: v[0], ty: v[1], tz: v[2], az: v[3], el: v[4], r: v[5] }
+  };
+}
+const VIEWS = [
+  [-4, 3, -4, 0.72, 0.30, 148],         // 全景（v3 默认构图：江桥 + 双塔 + 坊巷）
+  [WORLD.bridgeX, 4, 0, 1.3, 0.28, 88], // 江桥
+  [34, 15, -52, 2.45, 0.34, 44],        // 乌塔（v4 再拉近约 25%，目标点随塔高上移）
+  [-45, 4, -24, 0.9, 0.38, 39]          // 坊巷（v4 再拉近约 25%）
+];
+let userDrove = false;
+const pointers = new Map();
+let pinchD = 0;
+canvas.addEventListener("pointerdown", (e) => {
+  pointers.set(e.pointerId, [e.clientX, e.clientY, e.button]);
+  canvas.setPointerCapture(e.pointerId);
+  canvas.classList.add("dragging");
+  userDrove = true; camTween = null;
+  if (pointers.size === 2){
+    const [a, b] = [...pointers.values()];
+    pinchD = Math.hypot(a[0] - b[0], a[1] - b[1]);
+  }
+});
+canvas.addEventListener("pointermove", (e) => {
+  if (!pointers.has(e.pointerId)) return;
+  const prev = pointers.get(e.pointerId);
+  const dx = e.clientX - prev[0], dy = e.clientY - prev[1];
+  pointers.set(e.pointerId, [e.clientX, e.clientY, prev[2]]);
+  if (pointers.size === 2){
+    const [a, b] = [...pointers.values()];
+    const nd = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (pinchD > 0) cam.r = clamp(cam.r * pinchD / nd, 26, 340);
+    pinchD = nd;
+    return;
+  }
+  if (prev[2] === 2 || e.shiftKey){ // 平移
+    const s = cam.r * 0.0016;
+    const ca = Math.cos(cam.az), sa = Math.sin(cam.az);
+    cam.tx -= (dx * ca) * s; cam.tz += (dx * sa) * s;
+    cam.ty += dy * s;
+    cam.tx = clamp(cam.tx, -110, 110); cam.tz = clamp(cam.tz, -80, 80); cam.ty = clamp(cam.ty, 0, 40);
+  } else {
+    cam.az -= dx * 0.0052;
+    cam.el = clamp(cam.el + dy * 0.004, 0.06, 1.35);
+  }
+});
+function endPointer(e){
+  pointers.delete(e.pointerId);
+  if (pointers.size === 0) canvas.classList.remove("dragging");
+  pinchD = 0;
+}
+canvas.addEventListener("pointerup", endPointer);
+canvas.addEventListener("pointercancel", endPointer);
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  userDrove = true; camTween = null;
+  cam.r = clamp(cam.r * Math.exp(e.deltaY * 0.0011), 26, 340);
+}, { passive: false });
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+document.querySelectorAll(".vbtn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".vbtn").forEach((b) => b.classList.remove("on"));
+    btn.classList.add("on");
+    userDrove = true;
+    flyTo(VIEWS[+btn.dataset.v]);
+  });
+});
+
+/* ================= 渲染 ================= */
+const U = (p, n) => gl.getUniformLocation(p, n);
+const FOG_COLOR = [0.026, 0.040, 0.064], FOG_DENSITY = 0.0026;
+let scene = null;
+function setFog(p){
+  gl.uniform3fv(U(p, "uFogColor"), FOG_COLOR);
+  gl.uniform1f(U(p, "uFogDensity"), FOG_DENSITY);
+}
+function drawMesh(mesh, emissive, VP){
+  gl.useProgram(progMesh);
+  gl.uniformMatrix4fv(U(progMesh, "uMVP"), false, VP);
+  gl.uniformMatrix4fv(U(progMesh, "uModel"), false, m4identity());
+  gl.uniform1f(U(progMesh, "uEmissive"), emissive);
+  setFog(progMesh);
+  gl.bindVertexArray(mesh.vao);
+  gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
+}
+
+/* ---- 辉光后处理：场景 → MSAA FBO → 亮部提取 → 高斯模糊 → 合成 ---- */
+const QUAD_VS = `
+  attribute vec2 aP; varying vec2 vUv;
+  void main(){ vUv = aP * 0.5 + 0.5; gl_Position = vec4(aP, 0.0, 1.0); }`;
+const progBright = makeProgram(QUAD_VS, `
+  precision highp float;
+  varying vec2 vUv; uniform sampler2D uTex;
+  void main(){
+    vec3 c = texture2D(uTex, vUv).rgb;
+    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    float w = smoothstep(0.55, 1.05, l);
+    gl_FragColor = vec4(c * w, 1.0);
+  }`, "bright");
+const progBlur = makeProgram(QUAD_VS, `
+  precision highp float;
+  varying vec2 vUv; uniform sampler2D uTex; uniform vec2 uStep;
+  void main(){
+    vec3 s = texture2D(uTex, vUv).rgb * 0.227027;
+    s += texture2D(uTex, vUv + uStep * 1.3846).rgb * 0.3162162;
+    s += texture2D(uTex, vUv - uStep * 1.3846).rgb * 0.3162162;
+    s += texture2D(uTex, vUv + uStep * 3.2308).rgb * 0.0702703;
+    s += texture2D(uTex, vUv - uStep * 3.2308).rgb * 0.0702703;
+    gl_FragColor = vec4(s, 1.0);
+  }`, "blur");
+const progComp = makeProgram(QUAD_VS, `
+  precision highp float;
+  varying vec2 vUv; uniform sampler2D uTex; uniform sampler2D uBloom; uniform float uStrength;
+  void main(){
+    vec3 c = texture2D(uTex, vUv).rgb;
+    vec3 b = texture2D(uBloom, vUv).rgb;
+    c += b * uStrength;
+    // 轻微去饱和提对比，压回电影感
+    float l = dot(c, vec3(0.299, 0.587, 0.114));
+    c = mix(vec3(l), c, 1.07);
+    c = clamp((c - 0.012) * 1.045, 0.0, 1.0);
+    gl_FragColor = vec4(c, 1.0);
+  }`, "comp");
+let quadVAO = null, quadBuf = null, post = null, postOK = false;
+function makeRT(w, h){
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const fbo = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  return { tex, fbo, ok };
+}
+function setupPost(w, h){
+  postOK = false;
+  if (!quadVAO){
+    quadVAO = gl.createVertexArray();
+    quadBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+  }
+  if (post){ // 释放上一套
+    for (const rt of [post.scene, post.A, post.B]){
+      gl.deleteTexture(rt.tex); gl.deleteFramebuffer(rt.fbo);
+    }
+    gl.deleteFramebuffer(post.fboMS);
+    gl.deleteRenderbuffer(post.rbC); gl.deleteRenderbuffer(post.rbD);
+    post = null;
+  }
+  const sceneRT = makeRT(w, h);
+  const hw = Math.max(1, w >> 1), hh = Math.max(1, h >> 1);
+  const A = makeRT(hw, hh), B = makeRT(hw, hh);
+  const rbC = gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, rbC);
+  gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, gl.RGBA8, w, h);
+  const rbD = gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, rbD);
+  gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, gl.DEPTH_COMPONENT24, w, h);
+  const fboMS = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fboMS);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rbC);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rbD);
+  const okMS = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+  post = { scene: sceneRT, A, B, fboMS, rbC, rbD, w, h, hw, hh };
+  postOK = sceneRT.ok && A.ok && B.ok && okMS;
+}
+function bindQuad(prog){
+  gl.bindVertexArray(quadVAO);
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+  const loc = gl.getAttribLocation(prog, "aP");
+  if (loc >= 0){
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  }
+}
+function quadPass(prog, tex, target, tw, th, extra){
+  gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+  gl.viewport(0, 0, tw, th);
+  gl.useProgram(prog);
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.uniform1i(U(prog, "uTex"), 0);
+  if (extra) extra();
+  bindQuad(prog);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindVertexArray(null);
+}
+
+function renderScene(VP, eye, t, pointScale){
+  gl.clearColor(0.012, 0.018, 0.032, 1);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  gl.disable(gl.BLEND);
+  gl.depthMask(true);
+  // 实体
+  drawMesh(scene.terrain, 0, VP);
+  drawMesh(scene.mountains, 0, VP);
+  drawMesh(scene.landmarks, 0, VP);
+  drawMesh(scene.landmarkFx, 1.3, VP);
+  drawMesh(scene.bridge.structure, 0, VP);
+  drawMesh(scene.bridge.lights, 1.15, VP);
+  // 楼群
+  gl.useProgram(progBldg);
+  gl.uniformMatrix4fv(U(progBldg, "uVP"), false, VP);
+  gl.uniform1f(U(progBldg, "uTime"), t);
+  setFog(progBldg);
+  gl.bindVertexArray(bldgDraw.vao);
+  gl.drawElementsInstanced(gl.TRIANGLES, bldgDraw.indexCount, gl.UNSIGNED_SHORT, 0, bldgCount);
+  // 江水
+  gl.useProgram(progWater);
+  gl.uniformMatrix4fv(U(progWater, "uVP"), false, VP);
+  gl.uniform1f(U(progWater, "uTime"), t);
+  gl.uniform3fv(U(progWater, "uCamPos"), eye);
+  gl.uniform1f(U(progWater, "uBridgeX"), WORLD.bridgeX);
+  gl.uniform1f(U(progWater, "uBridgeX2"), 58.0);
+  setFog(progWater);
+  gl.bindVertexArray(waterVAO.vao);
+  gl.drawElements(gl.TRIANGLES, waterVAO.count, gl.UNSIGNED_INT, 0);
+  // 雨丝 + 车流 + 光晕（加色混合，不写深度）
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+  gl.depthMask(false);
+  gl.useProgram(progRain);
+  gl.uniformMatrix4fv(U(progRain, "uVP"), false, VP);
+  gl.uniform1f(U(progRain, "uTime"), t);
+  gl.bindVertexArray(rainDraw.vao);
+  gl.drawArrays(gl.LINES, 0, rainDraw.count);
+  updateCars(t);
+  gl.useProgram(progPts);
+  gl.uniformMatrix4fv(U(progPts, "uVP"), false, VP);
+  gl.uniform1f(U(progPts, "uPointScale"), pointScale);
+  gl.bindVertexArray(carPts.vao);
+  gl.drawArrays(gl.POINTS, 0, CAR_N);
+  if (glowDraw){
+    gl.bindVertexArray(glowDraw.vao);
+    gl.drawArrays(gl.POINTS, 0, glowDraw.count);
+  }
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
+  gl.bindVertexArray(null);
+}
+
+let fpsFrames = 0, fpsTime = 0;
+const mFps = document.getElementById("mFps");
+function frame(now){
+  requestAnimationFrame(frame);
+  const t = now / 1000;
+  // 相机补间
+  if (camTween){
+    camTween.t += 1 / 90;
+    const k = camTween.t >= 1 ? 1 : (1 - Math.pow(1 - camTween.t, 3));
+    for (const key of ["tx", "ty", "tz", "az", "el", "r"])
+      cam[key] = lerp(camTween.from[key], camTween.to[key], k);
+    if (camTween.t >= 1) camTween = null;
+  } else if (!userDrove){
+    cam.az += 0.00045;
+  }
+  // 尺寸：按 devicePixelRatio 渲染（上限 2），变化时重建后处理目标
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.floor(canvas.clientWidth * dpr), h = Math.floor(canvas.clientHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h){
+    canvas.width = w; canvas.height = h;
+    setupPost(w, h);
+  }
+  const eye = [
+    cam.tx + cam.r * Math.cos(cam.el) * Math.sin(cam.az),
+    cam.ty + cam.r * Math.sin(cam.el),
+    cam.tz + cam.r * Math.cos(cam.el) * Math.cos(cam.az)
+  ];
+  const VP = m4mul(m4perspective(0.72, w / h, 0.5, 900), m4lookAt(eye, [cam.tx, cam.ty, cam.tz], [0, 1, 0]));
+  const pointScale = h / (2 * Math.tan(0.36));
+  if (postOK && post){
+    // 场景 → MSAA FBO → 解析到纹理
+    gl.bindFramebuffer(gl.FRAMEBUFFER, post.fboMS);
+    gl.viewport(0, 0, w, h);
+    renderScene(VP, eye, t, pointScale);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, post.fboMS);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, post.scene.fbo);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.LINEAR);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    // 亮部提取 + 两轮高斯模糊（半分辨率）
+    gl.disable(gl.DEPTH_TEST);
+    quadPass(progBright, post.scene.tex, post.A.fbo, post.hw, post.hh);
+    for (let i = 0; i < 2; i++){
+      quadPass(progBlur, post.A.tex, post.B.fbo, post.hw, post.hh, () =>
+        gl.uniform2f(U(progBlur, "uStep"), 1 / post.hw, 0));
+      quadPass(progBlur, post.B.tex, post.A.fbo, post.hw, post.hh, () =>
+        gl.uniform2f(U(progBlur, "uStep"), 0, 1 / post.hh));
+    }
+    // 合成到屏幕
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(progComp);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, post.scene.tex);
+    gl.uniform1i(U(progComp, "uTex"), 0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, post.A.tex);
+    gl.uniform1i(U(progComp, "uBloom"), 1);
+    gl.uniform1f(U(progComp, "uStrength"), 0.7);
+    bindQuad(progComp);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+  } else {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, w, h);
+    renderScene(VP, eye, t, pointScale);
+  }
+  // FPS
+  fpsFrames++; fpsTime += 1;
+  if (t - (frame._last || 0) >= 0.5){
+    mFps.textContent = Math.round(fpsFrames / (t - (frame._last || t - 0.5) || 0.5));
+    fpsFrames = 0; frame._last = t;
+  }
+}
+
+/* ================= 初始化 ================= */
+(async function init(){
+  try {
+    setProgress(0.15, "正在铺设地台…");
+    await new Promise((r) => setTimeout(r, 30));
+    const terrain = buildTerrain();
+    setProgress(0.35, "正在引闽江水…");
+    await new Promise((r) => setTimeout(r, 30));
+    buildWater();
+    const mountains = buildMountains();
+    setProgress(0.55, "正在点亮两岸楼群…");
+    await new Promise((r) => setTimeout(r, 30));
+    buildBuildings();
+    setProgress(0.75, "正在架桥 · 立塔 · 铺坊巷…");
+    await new Promise((r) => setTimeout(r, 30));
+    const landmarks = buildLandmarks();
+    const bridge = buildBridge();
+    setProgress(0.9, "正在布雨…");
+    await new Promise((r) => setTimeout(r, 30));
+    buildRain();
+    buildCars();
+    buildGlow();
+    scene = { terrain, mountains, landmarks: landmarks.main, landmarkFx: landmarks.fx, bridge };
+    document.getElementById("mTris").textContent = totalTris.toLocaleString("en-US");
+    document.getElementById("mInst").textContent = bldgCount.toLocaleString("en-US");
+    document.getElementById("mState").textContent = "RUNNING";
+    setProgress(1, "完成");
+    requestAnimationFrame(frame);
+    setTimeout(() => {
+      document.getElementById("veil").classList.add("gone");
+      document.getElementById("hud").classList.remove("hidden");
+    }, 350);
+  } catch (err) {
+    if (!errBox.classList.contains("show")) fail("初始化失败：\n" + (err && err.message ? err.message : err));
+  }
+})();
+</script>
+</body>
+</html>
