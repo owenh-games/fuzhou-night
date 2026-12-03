@@ -643,7 +643,7 @@ function buildWater(){
 }
 
 /* ---- 楼群（实例化） ---- */
-let bldgDraw = null, bldgCount = 0;
+let bldgDraw = null, bldgCount = 0, fxHouses = 0;
 const glowPtsData = []; // x,y,z, r,g,b, size —— 光晕点收集（航标 / 桥灯 / 街灯 / 塔顶）
 function buildBuildings(){
   const inst = []; // iPos3 iScale3 iSeed iTint iRot
@@ -654,7 +654,7 @@ function buildBuildings(){
     if (Math.abs(x - WORLD.bridgeX) < 6.5 && rd < WORLD.riverHalf + 16) return false; // 一桥桥廊
     if (Math.abs(x - 58) < 5.5 && rd < WORLD.riverHalf + 15) return false;            // 二桥桥廊
     if ((x - 34) * (x - 34) + (z + 52) * (z + 52) < 22 * 22) return false;            // 乌塔山
-    if (x > -66 && x < -24 && z > -38 && z < -10) return false;                        // 三坊七巷
+    if (x > -84 && x < 14 && z < riverCenterZ(x) - 23 && z > riverCenterZ(x) - 56) return false; // 三坊七巷（v5 沿江带状片区）
     if ((x - 52) * (x - 52) + (z - 44) * (z - 44) < 14 * 14) return false;             // 白塔
     return true;
   }
@@ -686,7 +686,7 @@ function buildBuildings(){
     if (ground < 0.35 || ground > 13) continue;
     const hgt = 3.4 + rng() * 4.6;
     const w = 3.2 + rng() * 2.4, d = 3.2 + rng() * 2.4;
-    if (rng() < 0.60) continue;
+    if (rng() < 0.44) continue;   // v5：坊巷扩区后下调跳过率，补回高楼总数至 586
     inst.push(x, ground - 0.4 + hgt / 2, z, w, hgt, d, rng(), rng(), (rng() - 0.5) * 0.14);
   }
   bldgCount = inst.length / 9;
@@ -740,30 +740,40 @@ function buildBuildings(){
 /* ---- 地标：双塔 + 三坊七巷 + 大桥 ---- */
 function pagoda(mb, fb, x, z, dark, S){
   const gy = terrainH(x, z);
-  // v4：沙盘式夸张比例（S 倍）+ 泛光照明——塔身基色提亮（乌塔暖灰 / 白塔冷白），
-  // 檐口加宽加厚让七层分层在全景距离可读，每层檐下加一条自发光光边 + 檐角光点
-  const body = dark ? [0.20, 0.165, 0.12] : [0.68, 0.70, 0.75];
-  const trim = dark ? [0.33, 0.27, 0.19] : [0.82, 0.84, 0.89];
-  const roof = dark ? [0.05, 0.045, 0.04] : [0.32, 0.32, 0.33];
+  // v5：明显收分（逐层 -9%，檐口按塔身比例出挑，不再用等宽大檐掩盖收分）；
+  // 檐口 slab 明显深于塔身、相对加厚，「浅身—深檐」交替远处可读；四角加角柱棱线；
+  // 泛光自下而上渐变——塔身分段着色，底部最亮、向上渐弱，基色整体再提一档
+  const bodyB = dark ? [0.335, 0.275, 0.20] : [0.90, 0.915, 0.95];   // 塔身底部（最亮）
+  const bodyT = dark ? [0.175, 0.145, 0.105] : [0.60, 0.625, 0.685]; // 塔身顶部（渐弱）
+  const trim = dark ? [0.085, 0.07, 0.055] : [0.40, 0.42, 0.48];     // 腰檐压边（深带）
+  const roof = dark ? [0.030, 0.026, 0.024] : [0.185, 0.195, 0.225]; // 檐口 slab（明显深于塔身）
+  const pill = dark ? [0.105, 0.085, 0.065] : [0.36, 0.38, 0.44];    // 角柱（深于塔身）
   const edge = dark ? [1.0, 0.60, 0.22] : [0.74, 0.85, 1.0];
   const ptC = dark ? [0.36, 0.20, 0.05] : [0.32, 0.38, 0.46];
-  mb.box(x, gy + 0.55 * S, z, 9.8 * S, 1.1 * S, 9.8 * S, dark ? [0.14, 0.115, 0.09] : [0.48, 0.49, 0.53]); // 基座
+  const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  mb.box(x, gy + 0.55 * S, z, 9.8 * S, 1.1 * S, 9.8 * S, dark ? [0.16, 0.13, 0.10] : [0.50, 0.51, 0.55]); // 基座
   // 基座四角泛光光点（自下而上打光的意象）
   for (const sx of [-1, 1]) for (const sz of [-1, 1])
     glowPtsData.push(x + sx * 5.6 * S, gy + 1.3 * S, z + sz * 5.6 * S, ptC[0], ptC[1], ptC[2], 2.8);
   let w = 5.8 * S, y = gy + 1.1 * S;
   for (let lv = 0; lv < 7; lv++){
     const lh = (2.5 - lv * 0.13) * S;
-    mb.box(x, y + lh / 2, z, w, lh, w, body);
-    mb.box(x, y + lh + 0.12 * S, z, w + 0.8 * S, 0.26 * S, w + 0.8 * S, trim);   // 腰檐压边（加厚）
-    fb.box(x, y + lh + 0.30 * S, z, w + 1.5 * S, 0.13 * S, w + 1.5 * S, edge);   // 檐下光边（自发光）
-    mb.box(x, y + lh + 0.52 * S, z, w + 1.9 * S, 0.46 * S, w + 1.9 * S, roof);    // 檐口（加宽加厚）
-    const e = (w + 1.9 * S) / 2;                                      // 檐角翘起 + 角部光点
+    // 塔身分上下两段着色，逐层沿 bodyB→bodyT 渐变（泛光自下而上衰减）
+    mb.box(x, y + lh * 0.25, z, w, lh / 2, w, mix3(bodyB, bodyT, (lv + 0.25) / 7));
+    mb.box(x, y + lh * 0.75, z, w, lh / 2, w, mix3(bodyB, bodyT, (lv + 0.75) / 7));
+    // 角柱：四角细长条，凸出塔身表面约 0.11S，给塔身竖向棱线
+    const pc = w / 2 - 0.07 * S, ps = 0.36 * S;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1])
+      mb.box(x + sx * pc, y + lh / 2, z + sz * pc, ps, lh, ps, pill);
+    mb.box(x, y + lh + 0.11 * S, z, w * 1.14, 0.22 * S, w * 1.14, trim);   // 腰檐压边（深带）
+    fb.box(x, y + lh + 0.30 * S, z, w * 1.26, 0.13 * S, w * 1.26, edge);   // 檐下光边（自发光）
+    mb.box(x, y + lh + 0.55 * S, z, w * 1.34, 0.50 * S, w * 1.34, roof);   // 檐口 slab（加厚、深色、按比例出挑）
+    const e = w * 1.34 / 2;                                      // 檐角翘起 + 角部光点
     for (const sx of [-1, 1]) for (const sz of [-1, 1]){
-      mb.box(x + sx * e, y + lh + 0.88 * S, z + sz * e, 0.5 * S, 0.3 * S, 0.5 * S, roof);
-      glowPtsData.push(x + sx * e, y + lh + 0.62 * S, z + sz * e, ptC[0], ptC[1], ptC[2], 1.7);
+      mb.box(x + sx * e, y + lh + 0.92 * S, z + sz * e, 0.5 * S, 0.3 * S, 0.5 * S, roof);
+      glowPtsData.push(x + sx * e, y + lh + 0.66 * S, z + sz * e, ptC[0], ptC[1], ptC[2], 1.7);
     }
-    y += lh + 0.8 * S; w *= 0.885;
+    y += lh + 0.8 * S; w *= 0.91;
   }
   mb.box(x, y + 1.0 * S, z, 0.7 * S, 2.0 * S, 0.7 * S, roof);
   mb.box(x, y + 2.25 * S, z, 0.22 * S, 0.6 * S, 0.22 * S, trim);
@@ -776,48 +786,74 @@ function buildLandmarks(){
   glowPtsData.push(34, topWu + 0.3, -52, 0.55, 0.33, 0.10, 3.8);
   const topBai = pagoda(mb, fb, 52, 44, false, 1.4);   // 白塔（南岸，白，v4 ×1.4 + 冷白泛光）
   glowPtsData.push(52, topBai + 0.3, 44, 0.42, 0.50, 0.62, 3.6);
-  // 三坊七巷：低矮坡屋顶片区（v4 整体 ×1.3 + 片区略扩拉间距 + 亮色瓦脊 + 加大门窗光，单栋可分辨）
+  // 三坊七巷（v5 重构）：沿江带状片区 + 巷道网格布局。小屋分行分列沿巷排布，
+  // 屋顶四周留缝互不搭接；每栋临巷面开门洞光；横巷压深色地块 + 灯笼光点列出纵深。
   const wall = [0.80, 0.77, 0.71], wall2 = [0.68, 0.65, 0.60];
   const roofC = [0.23, 0.21, 0.20], roofC2 = [0.29, 0.26, 0.22];
   const ridgeC = [0.50, 0.45, 0.38];
   const doorC = [1.0, 0.58, 0.20], winC = [1.0, 0.66, 0.27];
-  const HS = 1.3;
-  for (let i = 0; i < 215; i++){
-    const x = -68 + rng() * 46, z = -38 + rng() * 28;
-    if (riverDist(x, z) < WORLD.riverHalf + 4) continue;
-    const gy = terrainH(x, z);
-    const w = (3.2 + rng() * 2.6) * HS, d = (2.8 + rng() * 2.2) * HS, h = (1.7 + rng() * 1.1) * HS;
-    const ry = (Math.floor(rng() * 4) * Math.PI / 2) + (rng() - 0.5) * 0.12;
-    const rc = rng() < 0.6 ? roofC : roofC2;
-    mb.box(x, gy + h / 2 - 0.2, z, w, h, d, rng() < 0.5 ? wall : wall2, ry);
-    const rh = (0.9 + rng() * 0.5) * HS;
-    mb.prism(x, gy + h - 0.2, z, w + 0.65, rh, d + 0.65, rc, ry);
-    mb.box(x, gy + h - 0.2 + rh + 0.06, z, w + 0.7, 0.22, 0.42, ridgeC, ry); // 亮色屋脊线
-    if (rng() < 0.3) mb.box(x, gy + h + 0.5, z, 0.55, 1.3, 0.55, wall2, ry); // 烟囱
-    // 门窗暖光：贴在临街一面（局部 +z 面），v4 加大尺寸，与高楼窗光拉开冷暖与成片感
-    const cs = Math.cos(ry), sn = Math.sin(ry);
-    const fz = d / 2 + 0.06;
-    fb.box(x + fz * sn, gy + 0.62, z + fz * cs, 1.25, 1.65, 0.5, doorC, ry); // 门洞光
-    if (rng() < 0.8){
-      const lx = w * 0.30;
-      fb.box(x + lx * cs + fz * sn, gy + h * 0.52, z - lx * sn + fz * cs, 0.95, 1.1, 0.5, winC, ry); // 窗光
-    }
-    // 檐下灯笼光点（屋檐两角）
-    for (const sx of [-1, 1]){
-      const lx = sx * w * 0.42, lz = d / 2 + 0.35;
-      glowPtsData.push(x + lx * cs + lz * sn, gy + h + rh * 0.45, z - lx * sn + lz * cs, 0.42, 0.21, 0.05, 2.3);
+  const laneDark = [0.045, 0.04, 0.038], laneGlow = [0.20, 0.10, 0.025];
+  const laneDC = [39.2, 48.6];                 // 横巷（平行江岸）中心线，d = 距江心距离
+  const laneX = [-58, -34, -10];               // 纵巷中心线 x
+  const rowD = [28.8, 32.3, 35.8, 42.2, 45.7, 51.6, 55.1]; // 小屋行（d），行间即横巷
+  fxHouses = 0;
+  for (const rd0 of rowD){
+    for (let gx = 0; gx < 24; gx++){
+      const cx0 = -80.5 + gx * 3.9;
+      if (laneX.some((lx) => Math.abs(cx0 - lx) < 2.3)) continue;   // 纵巷让位
+      if (rng() < 0.06) continue;                                    // 偶有空地
+      const cx = cx0 + (rng() - 0.5) * 0.5;
+      const d = rd0 + (rng() - 0.5) * 0.5;
+      const cz = riverCenterZ(cx);
+      const x = cx, z = cz - d;
+      if ((x - 34) * (x - 34) + (z + 52) * (z + 52) < 23.5 * 23.5) continue; // 乌塔山让位
+      const gy = terrainH(x, z);
+      const w = 2.4 + rng() * 0.7, dep = 2.1 + rng() * 0.6, h = 1.6 + rng() * 0.9;
+      // 临巷朝向：门开向最近的巷（横巷比 d、纵巷比 x）
+      let best = 1e9, ry = 0;
+      for (const ld of laneDC){ const dd = Math.abs(d - ld); if (dd < best){ best = dd; ry = d < ld ? Math.PI : 0; } }
+      for (const lx of laneX){ const dd = Math.abs(x - lx); if (dd < best){ best = dd; ry = x < lx ? Math.PI / 2 : -Math.PI / 2; } }
+      ry += (rng() - 0.5) * 0.06;
+      const rc = rng() < 0.6 ? roofC : roofC2;
+      mb.box(x, gy + h / 2 - 0.2, z, w, h, dep, rng() < 0.5 ? wall : wall2, ry);
+      const rh = 0.8 + rng() * 0.4;
+      mb.prism(x, gy + h - 0.2, z, w + 0.4, rh, dep + 0.4, rc, ry);   // 屋顶出檐仅 0.2/侧，与邻栋留缝
+      mb.box(x, gy + h - 0.2 + rh + 0.05, z, w + 0.45, 0.2, 0.4, ridgeC, ry); // 亮色屋脊线
+      if (rng() < 0.25) mb.box(x, gy + h + 0.4, z, 0.5, 1.1, 0.5, wall2, ry); // 烟囱
+      // 门窗暖光：贴在临巷一面（局部 +z 面，按 ry 转向巷道）
+      const cs = Math.cos(ry), sn = Math.sin(ry);
+      const fz = dep / 2 + 0.06;
+      fb.box(x + fz * sn, gy + 0.58, z + fz * cs, 1.05, 1.5, 0.5, doorC, ry); // 门洞光（每栋必有）
+      if (rng() < 0.75){
+        const lx = w * 0.29;
+        fb.box(x + lx * cs + fz * sn, gy + h * 0.55, z - lx * sn + fz * cs, 0.8, 0.95, 0.5, winC, ry); // 窗光
+      }
+      // 檐下灯笼光点（临巷面两角）
+      for (const sx of [-1, 1]){
+        const lx = sx * w * 0.42, lz = dep / 2 + 0.35;
+        glowPtsData.push(x + lx * cs + lz * sn, gy + h + rh * 0.45, z - lx * sn + lz * cs, 0.42, 0.21, 0.05, 2.3);
+      }
+      fxHouses++;
     }
   }
-  // 坊巷街巷：暖色路灯光点列 + 地面光毯，让整个片区成一团明确的暖光
-  for (let x = -66; x <= -24; x += 4.6){
-    const gy = terrainH(x, -24);
-    glowPtsData.push(x, gy + 1.8, -24, 0.36, 0.19, 0.05, 2.6);
-    fb.box(x, gy + 0.05, -24, 3.8, 0.06, 2.6, [0.22, 0.11, 0.03]);
+  // 横巷：深色地块分段贴地 + 每隔一段一个灯笼光点和暖色光毯
+  for (const ld of laneDC){
+    for (let x = -79; x <= 10; x += 3.7){
+      const z = riverCenterZ(x) - ld, gy = terrainH(x, z);
+      mb.box(x, gy + 0.045, z, 3.75, 0.07, 3.0, laneDark);
+    }
+    for (let x = -77; x <= 10; x += 7.4){
+      const z = riverCenterZ(x) - ld, gy = terrainH(x, z);
+      glowPtsData.push(x, gy + 1.7, z, 0.36, 0.19, 0.05, 2.6);
+      fb.box(x, gy + 0.1, z, 3.4, 0.05, 2.4, laneGlow);
+    }
   }
-  for (let z = -36; z <= -12; z += 4.6){
-    const gy = terrainH(-45, z);
-    glowPtsData.push(-45, gy + 1.8, z, 0.36, 0.19, 0.05, 2.6);
-    fb.box(-45, gy + 0.05, z, 2.6, 0.06, 3.8, [0.22, 0.11, 0.03]);
+  // 纵巷：沿巷灯笼光点列
+  for (const lx of laneX){
+    for (let d = 28; d <= 55; d += 4.6){
+      const z = riverCenterZ(lx) - d, gy = terrainH(lx, z);
+      glowPtsData.push(lx, gy + 1.7, z, 0.36, 0.19, 0.05, 2.6);
+    }
   }
   return { main: buildVAO(mb), fx: buildVAO(fb) };
 }
@@ -983,7 +1019,7 @@ function buildGlow(){
 }
 
 /* ================= 相机与交互 ================= */
-const cam = { tx: -4, ty: 3, tz: -4, az: 0.72, el: 0.30, r: 148 };
+const cam = { tx: -10, ty: 3, tz: -6, az: 1.15, el: 0.39, r: 178 };
 let camTween = null;
 function flyTo(v){
   camTween = {
@@ -993,10 +1029,10 @@ function flyTo(v){
   };
 }
 const VIEWS = [
-  [-4, 3, -4, 0.72, 0.30, 148],         // 全景（v3 默认构图：江桥 + 双塔 + 坊巷）
+  [-10, 3, -6, 1.15, 0.39, 178],        // 全景（v5：江斜贯画面、桥完整横跨、双塔不贴边，构图自检边距 0.14）
   [WORLD.bridgeX, 4, 0, 1.3, 0.28, 88], // 江桥
-  [34, 15, -52, 2.45, 0.34, 44],        // 乌塔（v4 再拉近约 25%，目标点随塔高上移）
-  [-45, 4, -24, 0.9, 0.38, 39]          // 坊巷（v4 再拉近约 25%）
+  [34, terrainH(34, -52) + 17, -52, 2.45, 0.30, 76], // 乌塔（v5：拉远至 76、目标点抬到塔身中段，整塔+山包入画且留边距）
+  [-34, 3.5, riverCenterZ(-34) - 41, 2.79, 0.34, 46] // 坊巷（v5：对准沿江带状片区中心，斜看巷道纵深）
 ];
 let userDrove = false;
 const pointers = new Map();
